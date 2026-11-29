@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Driftstone Isles</title>
+<style>
+  :root {
+    --ink: #eaf8fb;
+    --muted: #a9c6cc;
+    --cyan: #7ff3ff;
+    --gold: #ffd77a;
+    --night: #0b1620;
+    --panel: rgba(9, 22, 31, 0.66);
+    --line: rgba(127, 243, 255, 0.26);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1620; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; inset: 0; pointer-events: none; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(2,10,16,0.42) 100%);
+  }
+
+  /* ---- run HUD ---- */
+  #hud { position: absolute; inset: 0; transition: opacity .35s ease; }
+  #hud.off { opacity: 0; }
+  #topbar {
+    position: absolute; top: 18px; left: 22px; right: 22px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    font-family: "Courier New", ui-monospace, monospace;
+  }
+  .badge {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 13px; backdrop-filter: blur(6px);
+  }
+  #brand { font-size: 12px; letter-spacing: .22em; color: var(--cyan); }
+  #brand small { display: block; margin-top: 4px; color: var(--muted); letter-spacing: .09em; font-size: 10px; }
+  #pips { display: flex; gap: 7px; align-items: center; margin-top: 9px; }
+  .pip {
+    width: 11px; height: 11px; transform: rotate(45deg);
+    border: 1px solid rgba(127, 243, 255, 0.5);
+    background: rgba(127, 243, 255, 0.08);
+    transition: background .25s, box-shadow .25s;
+  }
+  .pip.on { background: var(--cyan); box-shadow: 0 0 12px rgba(127, 243, 255, 0.85); border-color: var(--cyan); }
+  #stats { display: flex; gap: 8px; }
+  .stat { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .stat .cap {
+    font-size: 8.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted);
+  }
+  #crystalCount { color: var(--gold); font-size: 30px; line-height: .95; letter-spacing: .02em; }
+  #clock { color: var(--ink); font-size: 19px; letter-spacing: .06em; }
+  #height { color: var(--cyan); font-size: 19px; letter-spacing: .06em; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%, -50%); opacity: .85;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(234, 248, 251, 0.85);
+    box-shadow: 0 0 4px rgba(0,0,0,.8);
+  }
+  #crosshair::before { left: 10px; top: 1px; width: 2px; height: 20px; }
+  #crosshair::after { top: 10px; left: 1px; height: 2px; width: 20px; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 132px; transform: translateX(-50%);
+    font-family: "Courier New", ui-monospace, monospace; font-size: 14px;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--gold);
+    text-shadow: 0 2px 10px rgba(0,0,0,.9); opacity: 0; transition: opacity .3s;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  #hotbar {
+    position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+    display: flex; gap: 8px; padding: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    backdrop-filter: blur(6px);
+  }
+  .slot {
+    width: 62px; height: 66px; border-radius: 9px;
+    border: 1px solid rgba(255,255,255,.12);
+    background: rgba(255,255,255,.035);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; position: relative; transition: border-color .15s, background .15s;
+  }
+  .slot .swatch {
+    width: 24px; height: 24px; border-radius: 5px;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.28), inset 0 -4px 0 rgba(0,0,0,.32);
+  }
+  .slot .label { font-family: "Courier New", ui-monospace, monospace; font-size: 8.5px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .slot .key {
+    position: absolute; top: 4px; left: 6px;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 10px; color: rgba(234,248,251,.55);
+  }
+  .slot.active { border-color: var(--cyan); background: rgba(127,243,255,.1); box-shadow: 0 0 16px rgba(127,243,255,.15); }
+  .slot .count {
+    position: absolute; bottom: 4px; right: 6px;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 10px;
+    color: var(--ink); opacity: .85;
+  }
+  .slot.empty .count { color: #ff9a8a; }
+  .slot.empty .swatch { opacity: .3; }
+
+  /* ---- screens ---- */
+  .screen {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    padding: 0 7vw; transition: opacity .4s ease;
+  }
+  .screen.hidden { opacity: 0; visibility: hidden; }
+  #title {
+    background: linear-gradient(90deg, rgba(5,14,21,.78) 0%, rgba(5,14,21,.42) 38%, rgba(5,14,21,0) 66%);
+  }
+  #title .card { max-width: 560px; }
+  .eyebrow {
+    font-family: "Courier New", ui-monospace, monospace; font-size: 11px;
+    letter-spacing: .42em; color: var(--cyan); margin-bottom: 20px;
+  }
+  h1 {
+    margin: 0; font-size: clamp(46px, 6.4vw, 88px); line-height: .84;
+    letter-spacing: -.035em; font-weight: 800;
+    text-shadow: 0 8px 40px rgba(0,0,0,.65);
+  }
+  h1 em { font-style: normal; color: var(--cyan); }
+  .tagline { margin: 22px 0 0; font-size: 17px; color: #d6edf2; line-height: 1.45; max-width: 410px; }
+  .tagline b { color: var(--gold); font-weight: 600; }
+  .goal {
+    margin-top: 22px; padding: 12px 15px; border-left: 2px solid var(--cyan);
+    background: rgba(127,243,255,.06); font-size: 13px; line-height: 1.6; color: var(--muted);
+    max-width: 430px;
+  }
+  .goal b { color: var(--ink); }
+  .controls {
+    margin-top: 22px; display: grid; grid-template-columns: auto auto; gap: 7px 18px;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 11.5px;
+    color: var(--muted); letter-spacing: .06em; max-width: 430px;
+  }
+  .controls span:nth-child(odd) { color: var(--ink); }
+  kbd {
+    display: inline-block; min-width: 17px; padding: 1px 5px;
+    border: 1px solid rgba(255,255,255,.22); border-bottom-width: 2px; border-radius: 4px;
+    background: rgba(255,255,255,.08); color: var(--ink);
+    font: inherit; text-align: center;
+  }
+  .cta {
+    margin-top: 26px; display: inline-flex; align-items: center; gap: 12px;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 13px;
+    letter-spacing: .2em; color: var(--night); background: var(--cyan);
+    padding: 12px 20px; border-radius: 4px; text-transform: uppercase;
+    box-shadow: 0 0 30px rgba(127,243,255,.35);
+    appearance: none; border: 0; cursor: pointer; pointer-events: auto;
+  }
+  .cta:hover, .btn:hover { filter: brightness(1.08); }
+  .bestline {
+    margin-top: 20px; font-family: "Courier New", ui-monospace, monospace;
+    font-size: 12px; letter-spacing: .18em; color: var(--cyan);
+  }
+  .btn {
+    margin-top: 24px; appearance: none; border: 0; cursor: pointer; pointer-events: auto;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 12px;
+    letter-spacing: .2em; text-transform: uppercase; color: var(--night);
+    background: var(--cyan); padding: 11px 20px; border-radius: 5px;
+    box-shadow: 0 0 24px rgba(127,243,255,.32);
+  }
+  #win .btn { background: var(--gold); box-shadow: 0 0 24px rgba(255,215,122,.32); }
+  .footnote {
+    position: absolute; right: 24px; bottom: 20px;
+    font-family: "Courier New", ui-monospace, monospace; font-size: 10px;
+    letter-spacing: .18em; color: rgba(234,248,251,.5); text-align: right;
+  }
+
+  #pause, #win, #lose { justify-content: center; text-align: center; background: rgba(5,14,21,.5); }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 38px 46px; backdrop-filter: blur(9px); max-width: 560px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  }
+  .panel h2 { margin: 0 0 10px; font-size: 42px; letter-spacing: -.02em; line-height: 1; }
+  .panel p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+  .panel .result { margin: 20px 0 0; font-family: "Courier New", ui-monospace, monospace; font-size: 14px; letter-spacing: .12em; color: var(--gold); }
+  .panel .hint { margin-top: 22px; font-family: "Courier New", ui-monospace, monospace; font-size: 11px; letter-spacing: .16em; color: var(--cyan); text-transform: uppercase; }
+  #win .panel { border-color: rgba(255,215,122,.45); }
+  #win .panel h2 { color: var(--gold); }
+  #lose .panel h2 { color: #ff9a8a; }
+
+  /* ---- small frames: a 320 x 180 thumbnail should show the isles, not the HUD ---- */
+  @media (max-width: 720px), (max-height: 520px) {
+    #topbar { top: 8px; left: 8px; right: 8px; }
+    .badge { padding: 4px 6px; border-radius: 6px; }
+    #brand { font-size: 9px; letter-spacing: .13em; }
+    #brand small, #pips { display: none; }
+    #stats { gap: 4px; }
+    .stat .cap { font-size: 6px; letter-spacing: .14em; }
+    #crystalCount { font-size: 16px; }
+    #clock, #height { font-size: 11px; }
+    #toast { bottom: 56px; font-size: 9px; letter-spacing: .1em; }
+    #hotbar { bottom: 6px; gap: 3px; padding: 3px; border-radius: 8px; }
+    .slot { width: 32px; height: 34px; gap: 2px; border-radius: 5px; }
+    .slot .swatch { width: 12px; height: 12px; border-radius: 3px; }
+    .slot .label, .slot .key { display: none; }
+    .slot .count { font-size: 7px; bottom: 2px; right: 3px; }
+    .screen { padding: 0 5vw; }
+    .eyebrow { font-size: 7px; letter-spacing: .24em; margin-bottom: 8px; }
+    h1 { font-size: clamp(24px, 9vw, 46px); }
+    .tagline { font-size: 11px; margin-top: 10px; }
+    .goal, .controls { display: none; }
+    .bestline { margin-top: 8px; font-size: 8px; }
+    .cta { margin-top: 10px; font-size: 9px; padding: 8px 12px; letter-spacing: .14em; }
+    .footnote { font-size: 7px; right: 10px; bottom: 8px; }
+    .panel { padding: 16px 20px; }
+    .panel h2 { font-size: 22px; }
+    .panel p { font-size: 10px; }
+    .panel .result { font-size: 9px; margin-top: 10px; }
+    .panel .hint { font-size: 8px; margin-top: 10px; }
+    .btn { margin-top: 12px; font-size: 9px; padding: 8px 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Driftstone Isles: a floating voxel island where anything cut loose drifts upward"></canvas>
+<div id="vignette"></div>
+<div id="ui">
+  <div id="hud" class="off">
+    <div id="topbar">
+      <div>
+        <div class="badge">
+          <div id="brand">DRIFTSTONE ISLES<small>UPFALL SURVEY · 06 CRYSTALS</small></div>
+          <div id="pips" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div id="stats">
+        <div class="badge stat"><span id="crystalCount">0 / 6</span><span class="cap">crystals</span></div>
+        <div class="badge stat"><span id="clock">0:00</span><span class="cap">time</span></div>
+        <div class="badge stat"><span id="height">52</span><span class="cap">height y</span></div>
+      </div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="toast"></div>
+    <div id="hotbar"></div>
+  </div>
+
+  <div id="title" class="screen">
+    <div class="card">
+      <div class="eyebrow">A VOXEL SANDBOX IN THE SKY</div>
+      <h1>DRIFT<br>STONE<br><em>ISLES</em></h1>
+      <p class="tagline">Six skycrystals sleep in a floating world.<br><b>The blocks drift UP.</b></p>
+      <div class="goal">
+        <b>Your survey:</b> follow the violet scars down to the three crystals buried in the main
+        isle, build up to the high islets for the other three. Step into the void and the run is over.
+      </div>
+      <div class="controls">
+        <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move</span><span><kbd>Mouse</kbd> look</span>
+        <span><kbd>Space</kbd> jump</span><span><kbd>1</kbd>–<kbd>5</kbd> block</span>
+        <span><kbd>Left click</kbd> mine</span><span><kbd>Right click</kbd> build</span>
+        <span><kbd>P</kbd> / <kbd>Esc</kbd> pause</span><span><kbd>R</kbd> restart</span>
+      </div>
+      <div class="bestline" id="titleBest">BEST SURVEY · —</div>
+      <button class="cta" data-action="start">Click to play</button>
+    </div>
+    <div class="footnote">DRIFTSTONE ISLES<br>UPFALL PROTOCOL · v1.0</div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="panel">
+      <h2>Adrift</h2>
+      <p>The isles wait. Your fingers remember where the rock was.</p>
+      <div class="hint">Click to keep surveying</div>
+    </div>
+  </div>
+
+  <div id="win" class="screen hidden">
+    <div class="panel">
+      <h2>The Isles Awaken</h2>
+      <p>All six skycrystals answer the survey. Beneath you the driftstone hums, and the whole world rises a little higher.</p>
+      <div class="result" id="winResult">SURVEY COMPLETE · 0:00</div>
+      <div class="bestline" id="winBest"></div>
+      <button class="btn" data-action="restart">Survey again</button>
+      <div class="hint">Press R or Enter to restart</div>
+    </div>
+  </div>
+
+  <div id="lose" class="screen hidden">
+    <div class="panel">
+      <h2>You fell into the sky</h2>
+      <p>The isle kept drifting without you. The Upfall takes what no longer holds.</p>
+      <div class="result" id="loseResult">CRYSTALS COLLECTED · 0 / 6</div>
+      <button class="btn" data-action="restart">Try again</button>
+      <div class="hint">Press R or Enter to restart</div>
+    </div>
+  </div>
+</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
